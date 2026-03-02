@@ -6,6 +6,7 @@ FastAPI + MongoDB (Motor) — ClickUp-inspired project management platform.
 
 ```
 Pattern:       Repository → Service → Endpoint
+Python 3.11
 API version:   /api/v1/...
 Auth:          JWT (access + refresh) + bcrypt
 RBAC:          4 roles per workspace (OWNER, ADMIN, MEMBER, GUEST)
