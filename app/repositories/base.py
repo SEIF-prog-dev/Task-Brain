@@ -35,6 +35,25 @@ class BaseRepository:
     async def count(self, filter: dict = None) -> int:
         return await self.collection.count_documents(self._base_filter(filter))
 
+    async def get_paginated(self, filter: dict = None, page: int = 1, page_size: int = 10, sort: list = None) -> dict:
+        total = await self.count(filter)
+        total_pages = max(1, (total + page_size - 1) // page_size)
+        page = max(1, min(page, total_pages))
+        skip = (page - 1) * page_size
+
+        cursor = self.collection.find(self._base_filter(filter))
+        if sort:
+            cursor = cursor.sort(sort)
+        data = await cursor.skip(skip).limit(page_size).to_list(length=page_size)
+
+        return {
+            "data": data,
+            "total": total,
+            "page": page,
+            "page_size": page_size,
+            "total_pages": total_pages,
+        }
+
     async def update(self, id: str, data: dict) -> Optional[dict]:
         data["updated_at"] = datetime.now(timezone.utc)
         await self.collection.update_one({"_id": id, "is_deleted": False}, {"$set": data})

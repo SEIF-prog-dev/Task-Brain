@@ -44,6 +44,7 @@ class EventType(str, Enum):
     TASK_CREATED = "task.created"
     TASK_UPDATED = "task.updated"
     TASK_DELETED = "task.deleted"
+    TASK_STATUS_CHANGED = "task.status_changed"
     COMMENT_CREATED = "comment.created"
     NOTIFICATION_CREATED = "notification.created"
     MEMBER_ADDED = "member.added"

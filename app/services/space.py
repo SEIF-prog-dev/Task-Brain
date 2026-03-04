@@ -46,3 +46,7 @@ async def delete_space(workspace_id: str, space_id: str, user_id: str):
     if not space or space["workspace_id"] != workspace_id:
         raise NotFoundError("Space")
     await space_repo.delete(space_id)
+
+async def list_spaces_paginated(workspace_id: str, user_id: str, page: int = 1, page_size: int = 10) -> dict:
+    await require_workspace_role(workspace_id, user_id, WorkspaceRole.GUEST)
+    return await space_repo.get_paginated({"workspace_id": workspace_id}, page, page_size, sort=[("order", 1)])

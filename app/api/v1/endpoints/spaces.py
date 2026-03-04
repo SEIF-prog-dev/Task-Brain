@@ -30,6 +30,17 @@ async def list_all(workspace_id: str, skip: int = Query(0), limit: int = Query(2
     items = await space_service.list_spaces(workspace_id, user["_id"], skip, limit)
     return [_resp(s) for s in items]
 
+@router.get("/paginated")
+async def list_paginated(
+    workspace_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    user: dict = Depends(get_current_user),
+):
+    result = await space_service.list_spaces_paginated(workspace_id, user["_id"], page, page_size)
+    result["data"] = [_resp(s) for s in result["data"]]
+    return result
+
 
 @router.get("/{space_id}", response_model=SpaceResponse)
 async def get_one(workspace_id: str, space_id: str, user: dict = Depends(get_current_user)):

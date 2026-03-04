@@ -1,4 +1,5 @@
 from app.core.constants import WorkspaceRole, EventType, NotificationType
+from app.core.database import get_db
 from app.core.exceptions import NotFoundError, ForbiddenError
 from app.models.comment import new_comment
 from app.models.event import new_event
@@ -17,7 +18,19 @@ async def create_comment(workspace_id: str, task_id: str, data: dict, user_id: s
     if not task or task["workspace_id"] != workspace_id:
         raise NotFoundError("Task")
 
-    comment = new_comment(workspace_id, task_id, user_id, data["body"], data.get("mentions", []))
+    # Only keep mentions that exist in the body
+    body = data["body"]
+    raw_mentions = data.get("mentions", [])
+    valid_mentions = []
+    if raw_mentions and body:
+        db = get_db()
+        for mid in raw_mentions:
+            user_doc = await db.users.find_one({"_id": mid, "is_deleted": False})
+            username = user_doc.get("username", "")
+            if user_doc and (f"@{username}".lower() in body.lower() or mid in body):
+                valid_mentions.append(mid)
+
+    comment = new_comment(workspace_id, task_id, user_id, body, valid_mentions)
     await comment_repo.create(comment)
 
     # Notify mentioned users

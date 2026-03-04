@@ -49,3 +49,11 @@ async def delete_list(workspace_id: str, list_id: str, user_id: str):
     if not lst or lst["workspace_id"] != workspace_id:
         raise NotFoundError("List")
     await list_repo.delete(list_id)
+
+
+async def list_lists_paginated(workspace_id: str, user_id: str, page: int = 1, page_size: int = 10, space_id: str = None) -> dict:
+    await require_workspace_role(workspace_id, user_id, WorkspaceRole.GUEST)
+    query = {"workspace_id": workspace_id}
+    if space_id:
+        query["space_id"] = space_id
+    return await list_repo.get_paginated(query, page, page_size, sort=[("order", 1)])

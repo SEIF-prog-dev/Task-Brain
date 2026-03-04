@@ -118,3 +118,19 @@ async def delete_task(workspace_id: str, task_id: str, user_id: str):
 async def search_tasks(workspace_id: str, query: str, user_id: str, skip=0, limit=20) -> list:
     await require_workspace_role(workspace_id, user_id, WorkspaceRole.GUEST)
     return await task_repo.search(workspace_id, query, skip, limit)
+
+async def list_tasks_paginated(workspace_id: str, user_id: str, page: int = 1, page_size: int = 10, filters: dict = None) -> dict:
+    await require_workspace_role(workspace_id, user_id, WorkspaceRole.GUEST)
+    query = {"workspace_id": workspace_id}
+    if filters:
+        if filters.get("list_id"):
+            query["list_id"] = filters["list_id"]
+        if filters.get("space_id"):
+            query["space_id"] = filters["space_id"]
+        if filters.get("assignee_id"):
+            query["assignees"] = filters["assignee_id"]
+        if filters.get("priority"):
+            query["priority"] = filters["priority"]
+        if filters.get("status"):
+            query["status.key"] = filters["status"]
+    return await task_repo.get_paginated(query, page, page_size, sort=[("created_at", -1)])

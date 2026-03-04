@@ -49,6 +49,27 @@ async def list_tasks(
     items = await task_service.filter_tasks(workspace_id, user["_id"], filters, skip, limit)
     return [_resp(t) for t in items]
 
+@router.get("/paginated")
+async def list_tasks_paginated(
+    workspace_id: str,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=100),
+    list_id: Optional[str] = Query(None),
+    space_id: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+    priority: Optional[str] = Query(None),
+    assignee_id: Optional[str] = Query(None),
+    user: dict = Depends(get_current_user),
+):
+    filters = {
+        "list_id": list_id, "space_id": space_id,
+        "status": status, "priority": priority,
+        "assignee_id": assignee_id,
+    }
+    result = await task_service.list_tasks_paginated(workspace_id, user["_id"], page, page_size, filters)
+    result["data"] = [_resp(t) for t in result["data"]]
+    return result
+
 
 @router.get("/search")
 async def search(

@@ -64,6 +64,37 @@ async def list_members(workspace_id: str, user: dict = Depends(get_current_user)
     return [_member_resp(m) for m in members]
 
 
+@router.get("/{workspace_id}/members/search")
+async def search_members(
+    workspace_id: str,
+    q: str = Query(..., min_length=1),
+    limit: int = Query(5, ge=1, le=20),
+    user: dict = Depends(get_current_user),
+):
+    from app.core.constants import WorkspaceRole
+    from app.core.database import get_db
+
+    await ws_service.require_workspace_role(workspace_id, user["_id"], WorkspaceRole.GUEST)
+    db = get_db()
+
+    members = await db.workspace_members.find(
+        {"workspace_id": workspace_id, "is_deleted": False}
+    ).to_list(length=100)
+
+    user_ids = [m["user_id"] for m in members]
+
+    users = await db.users.find({
+        "_id": {"$in": user_ids},
+        "username": {"$regex": f"^{q}", "$options": "i"},
+        "is_deleted": False
+    }).limit(limit).to_list(length=limit)
+
+    return [
+        {"id": u["_id"], "username": u["username"], "email": u.get("email")}
+        for u in users
+    ]
+
+
 @router.post("/{workspace_id}/members", response_model=MemberResponse, status_code=201)
 async def invite_member(workspace_id: str, data: MemberInvite, user: dict = Depends(get_current_user)):
     m = await ws_service.invite_member(workspace_id, data.model_dump(), user["_id"])

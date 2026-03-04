@@ -1,4 +1,7 @@
+from datetime import datetime, timezone
+
 from app.core.constants import WorkspaceRole
+from app.core.database import get_db
 from app.core.exceptions import NotFoundError, BadRequestError
 from app.models.favourite import new_favourite
 from app.repositories.favourite import favourite_repo
@@ -11,10 +14,29 @@ async def add_favourite(workspace_id: str, entity_type: str, entity_id: str, use
     if entity_type not in ("space", "list", "task"):
         raise BadRequestError("entity_type must be space, list, or task")
 
+    # Check if active favourite exists
     existing = await favourite_repo.find_favourite(workspace_id, user_id, entity_type, entity_id)
     if existing:
         raise BadRequestError("Already in favourites")
 
+    # Check if soft-deleted favourite exists → restore it
+    db = get_db()
+    deleted = await db.favourites.find_one({
+        "workspace_id": workspace_id,
+        "user_id": user_id,
+        "entity_type": entity_type,
+        "entity_id": entity_id,
+        "is_deleted": True
+    })
+    if deleted:
+        await db.favourites.update_one(
+            {"_id": deleted["_id"]},
+            {"$set": {"is_deleted": False, "updated_at": datetime.now(timezone.utc)}}
+        )
+        deleted["is_deleted"] = False
+        return deleted
+
+    # Create new
     fav = new_favourite(workspace_id, user_id, entity_type, entity_id)
     await favourite_repo.create(fav)
     return fav
