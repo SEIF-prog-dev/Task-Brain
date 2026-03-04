@@ -13,6 +13,7 @@ RBAC:          4 roles per workspace (OWNER, ADMIN, MEMBER, GUEST)
 Realtime:      WebSocket per workspace
 Soft delete:   All collections use is_deleted flag
 Multi-tenant:  All routes under /workspaces/{workspace_id}/...
+Pagination:    Page-based (page, page_size, total, total_pages)
 ```
 
 ## Data Hierarchy
@@ -24,7 +25,7 @@ User (global, cross-workspace)
            └── List (has its own statuses: TODO, DOING, DONE...)
                 └── Task (status, priority, assignees[], tags, due_date)
                      ├── Subtask (via parent_task_id)
-                     └── Comment (with mentions)
+                     └── Comment (with @mentions validation)
 ```
 
 ## RBAC (per workspace)
@@ -60,39 +61,45 @@ User (global, cross-workspace)
 | PATCH  | /api/v1/workspaces/{workspace_id}                   | Update workspace    |
 | DELETE | /api/v1/workspaces/{workspace_id}                   | Delete workspace    |
 | GET    | /api/v1/workspaces/{workspace_id}/members           | List members        |
+| GET    | /api/v1/workspaces/{workspace_id}/members/search    | Search members      |
 | POST   | /api/v1/workspaces/{workspace_id}/members           | Invite member       |
 | PATCH  | /api/v1/workspaces/{workspace_id}/members/{id}/role | Update member role  |
 | DELETE | /api/v1/workspaces/{workspace_id}/members/{id}      | Remove member       |
 
 ### Spaces
-| Method | Route                                                  | Description    |
-|--------|--------------------------------------------------------|----------------|
-| POST   | /api/v1/workspaces/{workspace_id}/spaces/              | Create space   |
-| GET    | /api/v1/workspaces/{workspace_id}/spaces/              | List spaces    |
-| GET    | /api/v1/workspaces/{workspace_id}/spaces/{space_id}    | Get space      |
-| PATCH  | /api/v1/workspaces/{workspace_id}/spaces/{space_id}    | Update space   |
-| DELETE | /api/v1/workspaces/{workspace_id}/spaces/{space_id}    | Delete space   |
+| Method | Route                                                  | Description       |
+|--------|--------------------------------------------------------|-------------------|
+| POST   | /api/v1/workspaces/{workspace_id}/spaces/              | Create space      |
+| GET    | /api/v1/workspaces/{workspace_id}/spaces/              | List spaces       |
+| GET    | /api/v1/workspaces/{workspace_id}/spaces/paginated     | List paginated    |
+| GET    | /api/v1/workspaces/{workspace_id}/spaces/{space_id}    | Get space         |
+| PATCH  | /api/v1/workspaces/{workspace_id}/spaces/{space_id}    | Update space      |
+| DELETE | /api/v1/workspaces/{workspace_id}/spaces/{space_id}    | Delete space      |
 
 ### Lists
-| Method | Route                                                 | Description        |
-|--------|-------------------------------------------------------|--------------------|
-| POST   | /api/v1/workspaces/{workspace_id}/lists/              | Create list        |
-| GET    | /api/v1/workspaces/{workspace_id}/lists/?space_id=... | List lists         |
-| GET    | /api/v1/workspaces/{workspace_id}/lists/{list_id}     | Get list           |
-| PATCH  | /api/v1/workspaces/{workspace_id}/lists/{list_id}     | Update list        |
-| DELETE | /api/v1/workspaces/{workspace_id}/lists/{list_id}     | Delete list        |
+| Method | Route                                                  | Description       |
+|--------|--------------------------------------------------------|-------------------|
+| POST   | /api/v1/workspaces/{workspace_id}/lists/               | Create list       |
+| GET    | /api/v1/workspaces/{workspace_id}/lists/?space_id=...  | List lists        |
+| GET    | /api/v1/workspaces/{workspace_id}/lists/paginated      | List paginated    |
+| GET    | /api/v1/workspaces/{workspace_id}/lists/{list_id}      | Get list          |
+| PATCH  | /api/v1/workspaces/{workspace_id}/lists/{list_id}      | Update list       |
+| DELETE | /api/v1/workspaces/{workspace_id}/lists/{list_id}      | Delete list       |
 
 ### Tasks
 | Method | Route                                                           | Description       |
 |--------|-----------------------------------------------------------------|-------------------|
 | POST   | /api/v1/workspaces/{workspace_id}/tasks/                        | Create task       |
 | GET    | /api/v1/workspaces/{workspace_id}/tasks/?status=&priority=&...  | Filter tasks      |
+| GET    | /api/v1/workspaces/{workspace_id}/tasks/search?q=...            | Search tasks      |
+| GET    | /api/v1/workspaces/{workspace_id}/tasks/paginated               | List paginated    |
 | GET    | /api/v1/workspaces/{workspace_id}/tasks/{task_id}               | Get task          |
 | PATCH  | /api/v1/workspaces/{workspace_id}/tasks/{task_id}               | Update task       |
 | PATCH  | /api/v1/workspaces/{workspace_id}/tasks/{task_id}/status        | Update status     |
 | DELETE | /api/v1/workspaces/{workspace_id}/tasks/{task_id}               | Delete task       |
 | GET    | /api/v1/workspaces/{workspace_id}/tasks/{task_id}/subtasks      | List subtasks     |
 | POST   | /api/v1/workspaces/{workspace_id}/tasks/{task_id}/subtasks      | Create subtask    |
+| GET    | /api/v1/workspaces/{workspace_id}/tasks/{task_id}/activity      | Task activity log |
 
 ### Comments
 | Method | Route                                                                           | Description      |
@@ -121,6 +128,14 @@ User (global, cross-workspace)
 | GET    | /api/v1/workspaces/{workspace_id}/favourites/?entity_type=...  | List favourites  |
 | DELETE | /api/v1/workspaces/{workspace_id}/favourites/{favourite_id}    | Remove favourite |
 
+### Labels
+| Method | Route                                                          | Description      |
+|--------|----------------------------------------------------------------|------------------|
+| POST   | /api/v1/workspaces/{workspace_id}/labels/                      | Create label     |
+| GET    | /api/v1/workspaces/{workspace_id}/labels/                      | List labels      |
+| PATCH  | /api/v1/workspaces/{workspace_id}/labels/{label_id}            | Update label     |
+| DELETE | /api/v1/workspaces/{workspace_id}/labels/{label_id}            | Delete label     |
+
 ### Dashboard
 | Method | Route                                                  | Description       |
 |--------|--------------------------------------------------------|-------------------|
@@ -134,6 +149,40 @@ User (global, cross-workspace)
 | GET    | /api/v1/dev/mock/status                                | Collection counts |
 | GET    | /api/v1/dev/workspaces/{workspace_id}/events           | Activity log      |
 
+## Pagination
+
+Two pagination modes available on Tasks, Spaces, and Lists:
+
+### Classic (skip/limit)
+```
+GET /api/v1/workspaces/{id}/tasks/?skip=0&limit=20
+→ Returns: [ task1, task2, ... ]
+```
+
+### Page-based (recommended)
+```
+GET /api/v1/workspaces/{id}/tasks/paginated?page=1&page_size=10
+→ Returns:
+{
+  "data": [ task1, task2, ... ],
+  "total": 52,
+  "page": 1,
+  "page_size": 10,
+  "total_pages": 6
+}
+```
+
+## Member Search (for @mention autocomplete)
+
+```
+GET /api/v1/workspaces/{id}/members/search?q=a
+→ Returns members whose username starts with "a" (case-insensitive)
+[
+  { "id": "...", "username": "Alice", "email": "alice@test.com" },
+  { "id": "...", "username": "Adam", "email": "adam@test.com" }
+]
+```
+
 ## WebSocket Events
 
 Connect: `ws://localhost:8001/api/v1/ws/{workspace_id}?token=ACCESS_TOKEN`
@@ -142,16 +191,20 @@ Events received:
 - `task.created` / `task.updated` / `task.deleted`
 - `comment.created`
 - `notification.created`
+- `space.created` / `space.updated` / `space.deleted`
 
 ## Key Features
 
 - **Soft delete**: All documents use `is_deleted` flag, never hard deleted (except via dev/reset)
+- **Soft delete recovery**: Favourites are restored instead of recreated after soft delete
 - **Audit fields**: `created_by`, `updated_by`, `created_at`, `updated_at` on all documents
 - **Multi-tenant isolation**: Every query filters by `workspace_id` + `is_deleted: false`
 - **List-defined statuses**: Each List defines its own statuses (e.g. TODO, DOING, DONE)
 - **Subtasks**: Tasks can have subtasks via `parent_task_id`, with `subtasks_count` maintained
-- **Mentions**: Comments support `mentions[]` array, triggers notifications
+- **Mentions validation**: Comments validate that @username exists in the body before accepting mentions (case-insensitive)
+- **Member search**: Search workspace members by username prefix for @mention autocomplete
 - **Activity log**: Events collection tracks all mutations for audit/realtime
+- **Page-based pagination**: Tasks, Spaces, Lists support paginated responses with total count and page metadata
 
 ## Setup (Windows + VS Code)
 
@@ -231,7 +284,8 @@ taskbrain-backend/
 | spaces             | High-level containers            |
 | lists              | Task containers (own statuses)   |
 | tasks              | Central entity (+ subtasks)      |
-| comments           | On tasks (with mentions)         |
+| comments           | On tasks (with @mentions)        |
 | notifications      | User inbox (workspace-scoped)    |
 | events             | Activity log (audit + realtime)  |
 | favourites         | User bookmarks (space/list/task) |
+| labels             | Custom labels per workspace      |
