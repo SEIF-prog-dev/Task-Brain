@@ -95,7 +95,7 @@ async def update(workspace_id: str, task_id: str, data: TaskUpdate, user: dict =
 
 @router.patch("/{task_id}/status", response_model=TaskResponse)
 async def update_status(workspace_id: str, task_id: str, data: TaskStatusUpdate, user: dict = Depends(get_current_user)):
-    return _resp(await task_service.update_task_status(workspace_id, task_id, data.status, user["_id"]))
+    return _resp(await task_service.update_task_status(workspace_id, task_id, data.status.model_dump(), user["_id"]))
 
 
 @router.delete("/{task_id}", status_code=204)

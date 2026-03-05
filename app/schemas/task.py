@@ -1,7 +1,12 @@
 from datetime import datetime
-from typing import Dict, List, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel
+
+
+class StatusField(BaseModel):
+    key: str
+    label: str
 
 
 class TaskCreate(BaseModel):
@@ -30,7 +35,7 @@ class TaskUpdate(BaseModel):
 
 
 class TaskStatusUpdate(BaseModel):
-    status: Dict[str, str]  # {"key": "DOING", "label": "Doing"}
+    status: StatusField
 
 
 class TaskResponse(BaseModel):
@@ -40,7 +45,7 @@ class TaskResponse(BaseModel):
     workspace_id: str
     space_id: str
     list_id: str
-    status: Dict[str, str]
+    status: StatusField
     priority: Optional[str] = None
     assignees: List[str] = []
     tags: List[str] = []
