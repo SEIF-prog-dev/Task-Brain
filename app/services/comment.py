@@ -57,7 +57,21 @@ async def update_comment(workspace_id: str, comment_id: str, data: dict, user_id
         raise NotFoundError("Comment")
     if comment["author_user_id"] != user_id:
         raise ForbiddenError("You can only edit your own comments")
-    return await comment_repo.update(comment_id, {"body": data["body"], "updated_by": user_id})
+
+    # Revalidate mentions against new body
+    body = data["body"]
+    old_mentions = comment.get("mentions", [])
+    valid_mentions = []
+    if old_mentions and body:
+        db = get_db()
+        for mid in old_mentions:
+            user_doc = await db.users.find_one({"_id": mid, "is_deleted": False})
+            if user_doc:
+                username = user_doc.get("username", "")
+                if f"@{username}".lower() in body.lower() or mid in body:
+                    valid_mentions.append(mid)
+
+    return await comment_repo.update(comment_id, {"body": body, "mentions": valid_mentions, "updated_by": user_id})
 
 
 async def delete_comment(workspace_id: str, comment_id: str, user_id: str):
