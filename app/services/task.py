@@ -1,4 +1,4 @@
-from app.core.constants import WorkspaceRole, EventType
+from app.core.constants import WorkspaceRole, EventType, NotificationType
 from app.core.exceptions import NotFoundError, BadRequestError, ForbiddenError
 from app.models.task import new_task
 from app.models.event import new_event
@@ -7,6 +7,7 @@ from app.repositories.list import list_repo
 from app.repositories.event import event_repo
 from app.services.workspace import require_workspace_role
 from app.services.realtime import broadcast_to_workspace
+from app.services.notification import send_notification
 
 
 async def create_task(workspace_id: str, data: dict, user_id: str) -> dict:
@@ -34,6 +35,12 @@ async def create_task(workspace_id: str, data: dict, user_id: str) -> dict:
         position=data.get("position", 1000),
     )
     await task_repo.create(task)
+
+    # Notify assigned members
+    for assignee_id in task.get("assignees", []):
+        if assignee_id != user_id:
+            await send_notification(workspace_id, assignee_id, NotificationType.ASSIGNED,
+                                    "You were assigned to a task", user_id, task_id=task["_id"])
 
     if parent_task_id:
         await task_repo.increment_subtask_count(parent_task_id, 1)
@@ -70,6 +77,16 @@ async def update_task(workspace_id: str, task_id: str, data: dict, user_id: str)
     clean["updated_by"] = user_id
 
     updated = await task_repo.update(task_id, clean)
+
+    # Notify newly assigned members
+    if "assignees" in clean:
+        old_assignees = set(task.get("assignees", []))
+        new_assignees = set(clean["assignees"])
+        added = new_assignees - old_assignees
+        for assignee_id in added:
+            if assignee_id != user_id:
+                await send_notification(workspace_id, assignee_id, NotificationType.ASSIGNED,
+                                        "You were assigned to a task", user_id, task_id=task_id)
 
     evt = new_event(workspace_id, user_id, EventType.TASK_UPDATED, "task", task_id, {"changes": list(clean.keys())})
     await event_repo.create(evt)
@@ -115,9 +132,11 @@ async def delete_task(workspace_id: str, task_id: str, user_id: str):
     await event_repo.create(evt)
     await broadcast_to_workspace(workspace_id, "task.deleted", {"task_id": task_id})
 
+
 async def search_tasks(workspace_id: str, query: str, user_id: str, skip=0, limit=20) -> list:
     await require_workspace_role(workspace_id, user_id, WorkspaceRole.GUEST)
     return await task_repo.search(workspace_id, query, skip, limit)
+
 
 async def list_tasks_paginated(workspace_id: str, user_id: str, page: int = 1, page_size: int = 10, filters: dict = None) -> dict:
     await require_workspace_role(workspace_id, user_id, WorkspaceRole.GUEST)
